@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Story Board Planner · 分镜 / 镜头规划器</title>
+<meta name="description" content="AI 视频创作者的分镜规划器：多项目、多镜头、时长与段数自动换算、提示词字数提醒、Markdown 分镜表导出。纯前端，零依赖，数据只存本地。">
+<style>
+:root{
+  --bg:#0f1115; --panel:#171a21; --panel2:#1e222c; --line:#2a2f3a;
+  --text:#e8eaf0; --muted:#9aa3b2; --accent:#f0b429; --accent2:#4cc2ff;
+  --ok:#3fb68b; --warn:#f0b429; --bad:#f26d6d; --radius:12px;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--panel2);border:1px solid var(--line);
+  border-radius:8px;padding:7px 12px;font-size:13px;transition:border-color .15s,background .15s}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#1a1400;border-color:var(--accent);font-weight:600}
+button.primary:hover{background:#ffc94d}
+button.danger:hover{border-color:var(--bad);color:var(--bad)}
+button:disabled{opacity:.4;cursor:not-allowed}
+input,select,textarea{background:#10131a;border:1px solid var(--line);border-radius:8px;
+  padding:7px 10px;font-size:13px;width:100%}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent2)}
+textarea{resize:vertical;line-height:1.55}
+label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:18px;margin:0;letter-spacing:.02em}
+header h1 .en{color:var(--muted);font-weight:400;font-size:13px;margin-left:8px}
+header .spacer{flex:1}
+#saveState{font-size:12px;color:var(--muted);font-family:var(--mono)}
+.layout{display:grid;grid-template-columns:250px 1fr;min-height:calc(100vh - 61px)}
+aside{border-right:1px solid var(--line);background:var(--panel);padding:16px 14px}
+aside h2{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em;margin:0 0 10px}
+.proj{display:flex;align-items:center;gap:8px;padding:10px 11px;border:1px solid transparent;
+  border-radius:10px;cursor:pointer;margin-bottom:6px}
+.proj:hover{background:var(--panel2)}
+.proj.active{background:var(--panel2);border-color:var(--accent)}
+.proj .pname{flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.proj .pmeta{font-size:11px;color:var(--muted);font-family:var(--mono);white-space:nowrap}
+aside .side-actions{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+aside .hint{font-size:12px;color:var(--muted);line-height:1.7;margin-top:18px}
+kbd{background:#10131a;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;
+  padding:1px 5px;font-family:var(--mono);font-size:11px}
+main{padding:18px 22px 60px;max-width:1180px;width:100%;margin:0 auto}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
+.toolbar .grow{flex:1;min-width:180px}
+.toolbar .field{width:150px}
+.toolbar .field.sm{width:110px}
+#projectTitle{font-size:20px;font-weight:700;background:transparent;border:1px solid transparent;
+  padding:6px 8px;margin-left:-8px}
+#projectTitle:hover,#projectTitle:focus{border-color:var(--line);background:#10131a}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.stat .num{font-size:24px;font-weight:700;font-family:var(--mono)}
+.stat .num small{font-size:13px;color:var(--muted);font-weight:400}
+.stat .cap{font-size:12px;color:var(--muted);margin-top:2px}
+.stat.hl{border-color:var(--accent)}
+.stat.hl .num{color:var(--accent)}
+.shot{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+  padding:14px 16px;margin-bottom:12px}
+.shot.selected{border-color:var(--accent2)}
+.shot.dragging{opacity:.45}
+.shot.dragover{border-color:var(--accent);box-shadow:0 -3px 0 var(--accent)}
+.shot-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.handle{cursor:grab;color:var(--muted);font-size:16px;padding:2px 4px;user-select:none}
+.handle:active{cursor:grabbing}
+.shot-no{font-family:var(--mono);font-weight:700;font-size:15px}
+.shot-time{font-family:var(--mono);font-size:12px;color:var(--accent2)}
+.badge{font-size:11px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.badge.st-draft{color:var(--muted)}
+.badge.st-ready{color:var(--accent2);border-color:var(--accent2)}
+.badge.st-generated{color:var(--warn);border-color:var(--warn)}
+.badge.st-approved{color:var(--ok);border-color:var(--ok)}
+.badge.st-dropped{color:var(--bad);border-color:var(--bad);text-decoration:line-through}
+.shot-head .spacer{flex:1}
+.icon-btn{padding:5px 9px;font-size:12px}
+.grid{display:grid;grid-template-columns:130px 130px 110px 150px 1fr;gap:10px}
+.grid .wide{grid-column:1/-1}
+@media(max-width:900px){.layout{grid-template-columns:1fr}aside{border-right:none;border-bottom:1px solid var(--line)}
+  .grid{grid-template-columns:1fr 1fr}}
+.count{font-size:11px;color:var(--muted);font-family:var(--mono);text-align:right;margin-top:3px}
+.count.over{color:var(--bad);font-weight:700}
+textarea.over{border-color:var(--bad)}
+.empty{text-align:center;color:var(--muted);padding:56px 20px;border:1px dashed var(--line);border-radius:var(--radius)}
+.empty .big{font-size:34px;margin-bottom:10px}
+#statsPanel{display:none;background:var(--panel);border:1px solid var(--line);
+  border-radius:var(--radius);padding:18px;margin-bottom:16px}
+#statsPanel.open{display:block}
+#statsPanel h3{margin:0 0 14px;font-size:15px}
+.stats-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:26px}
+.stats-cols h4{margin:0 0 10px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
+.bar-row{display:grid;grid-template-columns:86px 1fr 64px;gap:10px;align-items:center;
+  font-size:12px;margin-bottom:8px}
+.bar-track{background:#10131a;border-radius:99px;height:12px;overflow:hidden}
+.bar-fill{height:100%;background:var(--accent);border-radius:99px;min-width:0;transition:width .3s}
+.bar-fill.blue{background:var(--accent2)} .bar-fill.green{background:var(--ok)}
+.bar-fill.red{background:var(--bad)} .bar-fill.grey{background:#5a6272}
+.bar-val{font-family:var(--mono);color:var(--muted);text-align:right}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);
+  border-radius:14px;padding:22px 26px;max-width:520px;width:calc(100% - 40px)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h3{margin:0 0 14px}
+dialog table{border-collapse:collapse;font-size:13px;width:100%}
+dialog td{padding:6px 8px;border-bottom:1px solid var(--line)}
+dialog td:first-child{white-space:nowrap;width:170px}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);
+  background:var(--panel2);border:1px solid var(--accent);border-radius:10px;
+  padding:11px 18px;font-size:13px;opacity:0;transition:all .25s;z-index:50;max-width:90vw}
+#toast.show{transform:translateX(-50%);opacity:1}
+#toast button{margin-left:12px;padding:3px 10px}
+footer{color:var(--muted);font-size:12px;text-align:center;padding:18px;border-top:1px solid var(--line)}
+@media print{aside,header .actions,.toolbar,.shot-head .icon-btn,footer{display:none}
+  body{background:#fff;color:#000}.layout{grid-template-columns:1fr}
+  .shot,.stat{border-color:#ccc;background:#fff}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 分镜规划器<span class="en">Story Board Planner</span></h1>
+  <span id="saveState" title="数据保存在浏览器 localStorage，不上传">本地已保存</span>
+  <div class="spacer"></div>
+  <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap">
+    <button id="btnStats" title="统计视图">📊 统计</button>
+    <button id="btnCopyMd" title="复制 Markdown 分镜表 (Ctrl+Shift+M)">📋 复制 Markdown</button>
+    <button id="btnDlMd" title="下载 .md 分镜表">⬇ Markdown</button>
+    <button id="btnExport" title="导出全部项目 JSON (Ctrl+S)">⬇ JSON</button>
+    <button id="btnImport" title="导入 JSON（追加为新项目，不覆盖现有）">⬆ 导入</button>
+    <button id="btnHelp" title="键盘快捷键 (?)">⌨ 快捷键</button>
+    <input type="file" id="fileInput" accept=".json,application/json" hidden>
+  </div>
+</header>
+
+<div class="layout">
+  <aside>
+    <h2>项目 Projects</h2>
+    <div id="projectList"></div>
+    <div class="side-actions">
+      <button class="primary" id="btnNewProject">＋ 新建项目 (Alt+P)</button>
+      <button id="btnDupProject">⧉ 复制当前项目</button>
+      <button class="danger" id="btnDelProject">🗑 删除当前项目</button>
+    </div>
+    <p class="hint">
+      数据只存浏览器本地（localStorage），不上传、不联网。换电脑前请先导出 JSON。<br><br>
+      快捷键：<kbd>Alt</kbd>+<kbd>N</kbd> 新镜头 · <kbd>/</kbd> 搜索 · <kbd>?</kbd> 全部快捷键
+    </p>
+  </aside>
+
+  <main>
+    <input id="projectTitle" aria-label="项目名称" placeholder="项目名称">
+    <div class="summary" id="summary"></div>
+
+    <section id="statsPanel" aria-label="统计视图">
+      <h3>📊 统计视图 <span style="color:var(--muted);font-weight:400;font-size:12px">当前项目</span></h3>
+      <div class="stats-cols" id="statsCols"></div>
+    </section>
+
+    <div class="toolbar">
+      <div class="grow">
+        <label for="search">搜索镜头（描述 / 提示词 / 景别 / 运镜）</label>
+        <input id="search" type="search" placeholder="输入关键词过滤…  ( / )">
+      </div>
+      <div class="field">
+        <label for="filterStatus">按状态筛选</label>
+        <select id="filterStatus"><option value="">全部状态</option></select>
+      </div>
+      <div class="field">
+        <label for="filterSize">按景别筛选</label>
+        <select id="filterSize"><option value="">全部景别</option></select>
+      </div>
+      <div class="field sm">
+        <label for="promptLimit" title="单镜提示词字数上限，超限标红提醒">提示词上限（字）</label>
+        <input id="promptLimit" type="number" min="50" step="50">
+      </div>
+      <div class="field sm">
+        <label for="segmentSeconds" title="AI 视频单段生成时长，用于换算段数">每段秒数</label>
+        <input id="segmentSeconds" type="number" min="1" max="60" step="1">
+      </div>
+      <button class="primary" id="btnAddShot">＋ 添加镜头 (Alt+N)</button>
+    </div>
+
+    <div id="shotList"></div>
+    <div style="text-align:center;margin-top:6px">
+      <button id="btnAddShot2">＋ 在末尾添加镜头</button>
+    </div>
+  </main>
+</div>
+
+<footer>Story Board Planner · 纯前端零依赖 · 数据只存本地 localStorage · MIT License</footer>
+
+<dialog id="helpDialog">
+  <h3>⌨ 键盘快捷键</h3>
+  <table>
+    <tr><td><kbd>Alt</kbd>+<kbd>N</kbd></td><td>添加镜头</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>P</kbd></td><td>新建项目</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>Alt</kbd>+<kbd>↓</kbd></td><td>上移 / 下移选中的镜头</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>D</kbd></td><td>复制选中的镜头</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>Delete</kbd></td><td>删除选中的镜头</td></tr>
+    <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Z</kbd></td><td>撤销（输入框外）</td></tr>
+    <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd></td><td>导出 JSON</td></tr>
+    <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd></td><td>复制 Markdown 分镜表</td></tr>
+    <tr><td><kbd>/</kbd></td><td>聚焦搜索框</td></tr>
+    <tr><td><kbd>?</kbd></td><td>打开 / 关闭本帮助</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>关闭弹窗 / 清空搜索</td></tr>
+  </table>
+  <p style="color:var(--muted);font-size:12px">点击任意镜头卡片即可选中它，再用 Alt+↑↓ 排序；也可以拖动卡片左上角的 ⠿ 手柄拖拽排序。</p>
+  <button id="btnCloseHelp" class="primary">知道了</button>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* ============ 常量 ============ */
+var STORAGE_KEY = "story-board-planner-v1";
+var SHOT_SIZES = ["远景", "全景", "中景", "中近景", "近景", "特写", "大特写", "航拍"];
+var CAMERAS = ["固定", "推镜", "拉镜", "摇镜", "移镜", "跟镜", "升降", "环绕", "手持", "变焦"];
+var STATUSES = [
+  { key: "draft",     label: "待写" },
+  { key: "ready",     label: "待生成" },
+  { key: "generated", label: "已生成" },
+  { key: "approved",  label: "已定版" },
+  { key: "dropped",   label: "已废弃" }
+];
+
+/* ============ 工具 ============ */
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+}
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+function clampNum(v, min, max, fallback) {
+  var n = parseFloat(v);
+  if (!isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+function fmtSec(sec) {
+  sec = Math.round(sec * 10) / 10;
+  if (sec < 60) return sec + "s";
+  var m = Math.floor(sec / 60), s = Math.round((sec - m * 60) * 10) / 10;
+  return m + "m " + s + "s";
+}
+function statusLabel(key) {
+  for (var i = 0; i < STATUSES.length; i++) if (STATUSES[i].key === key) return STATUSES[i].label;
+  return key;
+}
+function download(filename, text, mime) {
+  var blob = new Blob([text], { type: mime || "text/plain;charset=utf-8" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 300);
+}
+var toastTimer = null;
+function toast(msg, undoFn) {
+  var el = document.getElementById("toast");
+  el.innerHTML = esc(msg) + (undoFn ? ' <button id="toastUndo">撤销</button>' : "");
+  el.classList.add("show");
+  if (undoFn) document.getElementById("toastUndo").onclick = function () {
+    undoFn(); el.classList.remove("show");
+  };
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.classList.remove("show"); }, undoFn ? 6000 : 2600);
+}
+
+/* ============ 数据 ============ */
+function makeShot(partial) {
+  var s = {
+    id: uid(), shotSize: "中景", camera: "固定", duration: 5,
+    description: "", prompt: "", status: "draft"
+  };
+  if (partial) for (var k in partial) if (k in s) s[k] = partial[k];
+  s.duration = clampNum(s.duration, 0.5, 120, 5);
+  if (SHOT_SIZES.indexOf(s.shotSize) < 0) s.shotSize = "中景";
+  if (CAMERAS.indexOf(s.camera) < 0) s.camera = "固定";
+  if (!STATUSES.some(function (x) { return x.key === s.status; })) s.status = "draft";
+  s.description = String(s.description || "");
+  s.prompt = String(s.prompt || "");
+  return s;
+}
+function makeProject(name, shots) {
+  return {
+    id: uid(), name: name || "未命名项目",
+    createdAt: Date.now(), updatedAt: Date.now(),
+    shots: (shots || []).map(makeShot)
+  };
+}
+function sampleState() {
+  var p = makeProject("示例 · 山海异兽短片", [
+    { shotSize: "航拍", camera: "推镜", duration: 6, status: "approved",
+      description: "云海之上，群山如岛，镜头缓推向最高峰",
+      prompt: "aerial shot pushing over a sea of clouds toward misty mountain peaks at dawn, cinematic, photorealistic, 16:9" },
+    { shotSize: "全景", camera: "固定", duration: 5, status: "generated",
+      description: "白狐立于雪原，回望镜头，风吹毛发",
+      prompt: "white fox standing on snowy plain looking back at camera, wind ruffling fur, golden hour, photorealistic" },
+    { shotSize: "特写", camera: "环绕", duration: 4, status: "ready",
+      description: "狐眼特写，瞳孔中映出朝阳",
+      prompt: "extreme close-up of fox eye reflecting sunrise, slow orbit, shallow depth of field" },
+    { shotSize: "远景", camera: "拉镜", duration: 8, status: "draft",
+      description: "白狐跃起化光，镜头拉远，山河尽收",
+      prompt: "" }
+  ]);
+  return {
+    projects: [p], activeProjectId: p.id,
+    settings: { promptLimit: 2000, segmentSeconds: 10 }
+  };
+}
+function normalizeState(raw) {
+  if (!raw || !Array.isArray(raw.projects)) return null;
+  var projects = raw.projects.filter(function (p) { return p && typeof p === "object"; })
+    .map(function (p) {
+      var proj = makeProject(String(p.name || "未命名项目"),
+        Array.isArray(p.shots) ? p.shots : []);
+      if (p.id) proj.id = String(p.id);
+      return proj;
+    });
+  if (!projects.length) projects = [makeProject("未命名项目")];
+  var active = projects.some(function (p) { return p.id === raw.activeProjectId; })
+    ? raw.activeProjectId : projects[0].id;
+  var st = raw.settings || {};
+  return {
+    projects: projects, activeProjectId: active,
+    settings: {
+      promptLimit: clampNum(st.promptLimit, 50, 100000, 2000),
+      segmentSeconds: clampNum(st.segmentSeconds, 1, 60, 10)
+    }
+  };
+}
+function loadState() {
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      var parsed = normalizeState(JSON.parse(raw));
+      if (parsed) return parsed;
+    }
+  } catch (e) { /* 本地数据损坏则回退示例，不阻塞使用 */ }
+  return sampleState();
+}
+
+var state = loadState();
+var selectedShotId = null;
+var undoStack = [];
+var saveTimer = null;
+
+function activeProject() {
+  for (var i = 0; i < state.projects.length; i++)
+    if (state.projects[i].id === state.activeProjectId) return state.projects[i];
+  return state.projects[0];
+}
+function pushUndo() {
+  undoStack.push(JSON.stringify(state));
+  if (undoStack.length > 50) undoStack.shift();
+}
+function undo() {
+  if (!undoStack.length) { toast("没有可撤销的操作"); return; }
+  var restored = normalizeState(JSON.parse(undoStack.pop()));
+  if (restored) { state = restored; selectedShotId = null; save(); renderAll(); toast("已撤销"); }
+}
+function save() {
+  var el = document.getElementById("saveState");
+  el.textContent = "保存中…";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(function () {
+    try {
+      activeProject().updatedAt = Date.now();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      var d = new Date();
+      el.textContent = "本地已保存 " +
+        String(d.getHours()).padStart(2, "0") + ":" +
+        String(d.getMinutes()).padStart(2, "0") + ":" +
+        String(d.getSeconds()).padStart(2, "0");
+    } catch (e) {
+      el.textContent = "⚠ 保存失败（存储空间不足？请导出 JSON）";
+    }
+  }, 250);
+}
+
+/* ============ 计算 ============ */
+function projectStats(p) {
+  var seg = state.settings.segmentSeconds;
+  var total = 0, promptChars = 0, overLimit = 0, byStatus = {}, bySize = {}, byCamera = {};
+  STATUSES.forEach(function (s) { byStatus[s.key] = 0; });
+  p.shots.forEach(function (sh) {
+    total += sh.duration;
+    promptChars += sh.prompt.length;
+    if (sh.prompt.length > state.settings.promptLimit) overLimit++;
+    byStatus[sh.status] = (byStatus[sh.status] || 0) + 1;
+    bySize[sh.shotSize] = (bySize[sh.shotSize] || 0) + 1;
+    byCamera[sh.camera] = (byCamera[sh.camera] || 0) + 1;
+  });
+  return {
+    count: p.shots.length, total: total,
+    segments: total > 0 ? Math.ceil(total / seg) : 0,
+    lastSegment: total > 0 ? (Math.round((total % seg) * 10) / 10 || seg) : 0,
+    avg: p.shots.length ? total / p.shots.length : 0,
+    promptChars: promptChars, overLimit: overLimit,
+    byStatus: byStatus, bySize: bySize, byCamera: byCamera
+  };
+}
+function visibleShots(p) {
+  var q = document.getElementById("search").value.trim().toLowerCase();
+  var fs = document.getElementById("filterStatus").value;
+  var fz = document.getElementById("filterSize").value;
+  return p.shots.map(function (sh, i) { return { shot: sh, index: i }; })
+    .filter(function (row) {
+      var sh = row.shot;
+      if (fs && sh.status !== fs) return false;
+      if (fz && sh.shotSize !== fz) return false;
+      if (q) {
+        var hay = (sh.description + " " + sh.prompt + " " + sh.shotSize + " " +
+          sh.camera + " " + statusLabel(sh.status)).toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+}
+
+/* ============ 渲染 ============ */
+function renderProjects() {
+  var box = document.getElementById("projectList");
+  box.innerHTML = state.projects.map(function (p) {
+    var st = projectStats(p);
+    return '<div class="proj' + (p.id === state.activeProjectId ? " active" : "") +
+      '" data-proj="' + esc(p.id) + '" role="button" tabindex="0" title="' + esc(p.name) + '">' +
+      '<span class="pname">' + esc(p.name) + '</span>' +
+      '<span class="pmeta">' + st.count + '镜·' + fmtSec(st.total) + '</span></div>';
+  }).join("");
+}
+function renderSummary() {
+  var p = activeProject(), st = projectStats(p), seg = state.settings.segmentSeconds;
+  document.getElementById("summary").innerHTML =
+    '<div class="stat"><div class="num">' + st.count + '</div><div class="cap">镜头数 Shots</div></div>' +
+    '<div class="stat hl"><div class="num">' + fmtSec(st.total) + '</div><div class="cap">总时长 Total</div></div>' +
+    '<div class="stat hl"><div class="num">' + st.segments + ' <small>段</small></div>' +
+      '<div class="cap">按每段 ' + seg + 's 换算（末段 ' + st.lastSegment + 's）</div></div>' +
+    '<div class="stat"><div class="num">' + (st.count ? fmtSec(st.avg) : "—") + '</div><div class="cap">平均每镜</div></div>' +
+    '<div class="stat"><div class="num">' + st.promptChars + '</div><div class="cap">提示词总字数</div></div>' +
+    '<div class="stat"><div class="num" style="color:' + (st.overLimit ? "var(--bad)" : "inherit") + '">' +
+      st.overLimit + '</div><div class="cap">提示词超限镜头（上限 ' + state.settings.promptLimit + ' 字）</div></div>';
+}
+function barRows(entries, total, colors) {
+  if (!entries.length) return '<p style="color:var(--muted);font-size:12px">暂无数据</p>';
+  return entries.map(function (e, i) {
+    var pct = total ? Math.round(e[1] / total * 100) : 0;
+    return '<div class="bar-row"><span>' + esc(e[0]) + '</span>' +
+      '<div class="bar-track"><div class="bar-fill ' + colors[i % colors.length] +
+      '" style="width:' + pct + '%"></div></div>' +
+      '<span class="bar-val">' + e[1] + ' · ' + pct + '%</span></div>';
+  }).join("");
+}
+function renderStats() {
+  var p = activeProject(), st = projectStats(p);
+  var statusEntries = STATUSES.map(function (s) { return [s.label, st.byStatus[s.key] || 0]; });
+  var buckets = [["≤3s", 0], ["3–5s", 0], ["5–10s", 0], ["10–15s", 0], [">15s", 0]];
+  p.shots.forEach(function (sh) {
+    var d = sh.duration;
+    if (d <= 3) buckets[0][1]++; else if (d <= 5) buckets[1][1]++;
+    else if (d <= 10) buckets[2][1]++; else if (d <= 15) buckets[3][1]++;
+    else buckets[4][1]++;
+  });
+  function sorted(obj) {
+    return Object.keys(obj).map(function (k) { return [k, obj[k]]; })
+      .sort(function (a, b) { return b[1] - a[1]; });
+  }
+  document.getElementById("statsCols").innerHTML =
+    '<div><h4>状态分布 Status</h4>' + barRows(statusEntries, st.count, ["grey", "blue", "", "green", "red"]) + '</div>' +
+    '<div><h4>时长分布 Duration</h4>' + barRows(buckets, st.count, ["blue"]) + '</div>' +
+    '<div><h4>景别分布 Shot size</h4>' + barRows(sorted(st.bySize), st.count, [""]) + '</div>' +
+    '<div><h4>运镜分布 Camera</h4>' + barRows(sorted(st.byCamera), st.count, ["green"]) + '</div>';
+}
+function options(list, current) {
+  return list.map(function (v) {
+    return '<option value="' + esc(v) + '"' + (v === current ? " selected" : "") + '>' + esc(v) + '</option>';
+  }).join("");
+}
+function renderShots() {
+  var p = activeProject();
+  var rows = visibleShots(p);
+  var box = document.getElementById("shotList");
+  if (!p.shots.length) {
+    box.innerHTML = '<div class="empty"><div class="big">🎞</div>' +
+      '这个项目还没有镜头。<br>点「添加镜头」或按 <kbd>Alt</kbd>+<kbd>N</kbd> 开始排第一镜。</div>';
+    return;
+  }
+  if (!rows.length) {
+    box.innerHTML = '<div class="empty"><div class="big">🔍</div>' +
+      '没有符合搜索 / 筛选条件的镜头（共 ' + p.shots.length + ' 镜）。<br>清空搜索或换个筛选试试。</div>';
+    return;
+  }
+  var limit = state.settings.promptLimit;
+  var elapsed = 0;
+  var starts = {};
+  p.shots.forEach(function (sh) { starts[sh.id] = elapsed; elapsed += sh.duration; });
+  box.innerHTML = rows.map(function (row) {
+    var sh = row.shot, i = row.index;
+    var over = sh.prompt.length > limit;
+    return '<article class="shot' + (sh.id === selectedShotId ? " selected" : "") +
+      '" data-shot="' + esc(sh.id) + '">' +
+      '<div class="shot-head">' +
+        '<span class="handle" title="拖拽排序">⠿</span>' +
+        '<span class="shot-no">镜 ' + (i + 1) + '</span>' +
+        '<span class="shot-time">' + fmtSec(starts[sh.id]) + ' – ' + fmtSec(starts[sh.id] + sh.duration) + '</span>' +
+        '<span class="badge st-' + sh.status + '">' + statusLabel(sh.status) + '</span>' +
+        (over ? '<span class="badge" style="color:var(--bad);border-color:var(--bad)">提示词超限</span>' : "") +
+        '<span class="spacer"></span>' +
+        '<button class="icon-btn" data-act="up" title="上移 (Alt+↑)"' + (i === 0 ? " disabled" : "") + '>↑</button>' +
+        '<button class="icon-btn" data-act="down" title="下移 (Alt+↓)"' + (i === p.shots.length - 1 ? " disabled" : "") + '>↓</button>' +
+        '<button class="icon-btn" data-act="dup" title="复制此镜 (Alt+D)">⧉ 复制</button>' +
+        '<button class="icon-btn danger" data-act="del" title="删除此镜 (Alt+Delete)">🗑</button>' +
+      '</div>' +
+      '<div class="grid">' +
+        '<div><label>景别</label><select data-field="shotSize">' + options(SHOT_SIZES, sh.shotSize) + '</select></div>' +
+        '<div><label>运镜</label><select data-field="camera">' + options(CAMERAS, sh.camera) + '</select></div>' +
+        '<div><label>时长（秒）</label><input data-field="duration" type="number" min="0.5" max="120" step="0.5" value="' + sh.duration + '"></div>' +
+        '<div><label>状态</label><select data-field="status">' +
+          STATUSES.map(function (s) {
+            return '<option value="' + s.key + '"' + (s.key === sh.status ? " selected" : "") + '>' + s.label + '</option>';
+          }).join("") + '</select></div>' +
+        '<div><label>画面描述</label><input data-field="description" placeholder="这一镜画面里发生什么…" value="' + esc(sh.description) + '">' +
+          '<div class="count" data-count="description">' + sh.description.length + ' 字</div></div>' +
+        '<div class="wide"><label>生成提示词 Prompt（上限 ' + limit + ' 字）</label>' +
+          '<textarea data-field="prompt" rows="3" class="' + (over ? "over" : "") +
+          '" placeholder="粘贴 / 编写这一镜的生成提示词，存在这里不会丢…">' + esc(sh.prompt) + '</textarea>' +
+          '<div class="count' + (over ? " over" : "") + '" data-count="prompt">' +
+            sh.prompt.length + ' / ' + limit + ' 字' + (over ? ' · 超出 ' + (sh.prompt.length - limit) + ' 字 ⚠' : "") +
+          '</div></div>' +
+      '</div></article>';
+  }).join("");
+}
+function renderAll() {
+  var title = document.getElementById("projectTitle");
+  if (document.activeElement !== title) title.value = activeProject().name;
+  document.getElementById("promptLimit").value = state.settings.promptLimit;
+  document.getElementById("segmentSeconds").value = state.settings.segmentSeconds;
+  renderProjects(); renderSummary(); renderStats(); renderShots();
+}
+function refreshDerived() { renderProjects(); renderSummary(); renderStats(); }
+
+/* ============ 项目操作 ============ */
+function newProject() {
+  pushUndo();
+  var p = makeProject("未命名项目 " + (state.projects.length + 1), [{}]);
+  state.projects.push(p);
+  state.activeProjectId = p.id;
+  selectedShotId = p.shots[0].id;
+  save(); renderAll();
+  var t = document.getElementById("projectTitle");
+  t.focus(); t.select();
+}
+function duplicateProject() {
+  pushUndo();
+  var src = activeProject();
+  var copy = makeProject(src.name + "（副本）", JSON.parse(JSON.stringify(src.shots)));
+  copy.shots.forEach(function (s) { s.id = uid(); });
+  state.projects.splice(state.projects.indexOf(src) + 1, 0, copy);
+  state.activeProjectId = copy.id;
+  save(); renderAll(); toast("已复制项目「" + src.name + "」");
+}
+function deleteProject() {
+  var p = activeProject();
+  if (!confirm("删除项目「" + p.name + "」及其 " + p.shots.length + " 个镜头？\n（删除后可用 Ctrl+Z 撤销）")) return;
+  pushUndo();
+  state.projects = state.projects.filter(function (x) { return x.id !== p.id; });
+  if (!state.projects.length) state.projects = [makeProject("未命名项目", [{}])];
+  state.activeProjectId = state.projects[0].id;
+  selectedShotId = null;
+  save(); renderAll(); toast("已删除项目「" + p.name + "」", undo);
+}
+
+/* ============ 镜头操作 ============ */
+function findShot(id) {
+  var shots = activeProject().shots;
+  for (var i = 0; i < shots.length; i++) if (shots[i].id === id) return { shot: shots[i], index: i };
+  return null;
+}
+function addShot(afterId) {
+  pushUndo();
+  var p = activeProject();
+  var sh = makeShot({});
+  var at = afterId ? (findShot(afterId) || {}).index : undefined;
+  if (at == null || at < 0) p.shots.push(sh); else p.shots.splice(at + 1, 0, sh);
+  selectedShotId = sh.id;
+  save(); renderAll();
+  var card = document.querySelector('[data-shot="' + sh.id + '"]');
+  if (card) {
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    var desc = card.querySelector('[data-field="description"]');
+    if (desc) desc.focus();
+  }
+}
+function moveShot(id, delta) {
+  var p = activeProject(), found = findShot(id);
+  if (!found) return;
+  var to = found.index + delta;
+  if (to < 0 || to >= p.shots.length) return;
+  pushUndo();
+  p.shots.splice(found.index, 1);
+  p.shots.splice(to, 0, found.shot);
+  selectedShotId = id;
+  save(); renderAll();
+}
+function duplicateShot(id) {
+  var found = findShot(id);
+  if (!found) return;
+  pushUndo();
+  var copy = makeShot(JSON.parse(JSON.stringify(found.shot)));
+  copy.id = uid();
+  activeProject().shots.splice(found.index + 1, 0, copy);
+  selectedShotId = copy.id;
+  save(); renderAll(); toast("已复制镜 " + (found.index + 1));
+}
+function deleteShot(id) {
+  var found = findShot(id);
+  if (!found) return;
+  pushUndo();
+  activeProject().shots.splice(found.index, 1);
+  if (selectedShotId === id) selectedShotId = null;
+  save(); renderAll();
+  toast("已删除镜 " + (found.index + 1), undo);
+}
+
+/* ============ 导出 / 导入 ============ */
+function mdCell(s) {
+  return String(s == null ? "" : s).replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>");
+}
+function buildMarkdown(p) {
+  var st = projectStats(p), seg = state.settings.segmentSeconds;
+  var lines = [
+    "# " + p.name + " · 分镜表",
+    "",
+    "- 镜头数：" + st.count + " 镜",
+    "- 总时长：" + fmtSec(st.total) + "（" + st.total + " 秒）",
+    "- 生成段数：按每段 " + seg + " 秒换算，共 " + st.segments + " 段（末段 " + st.lastSegment + " 秒）",
+    "- 导出时间：" + new Date().toLocaleString("zh-CN"),
+    "",
+    "| 镜号 | 时间段 | 景别 | 运镜 | 时长(s) | 画面描述 | 提示词 | 状态 |",
+    "|---|---|---|---|---|---|---|---|"
+  ];
+  var elapsed = 0;
+  p.shots.forEach(function (sh, i) {
+    lines.push("| " + (i + 1) +
+      " | " + fmtSec(elapsed) + "–" + fmtSec(elapsed + sh.duration) +
+      " | " + mdCell(sh.shotSize) +
+      " | " + mdCell(sh.camera) +
+      " | " + sh.duration +
+      " | " + mdCell(sh.description) +
+      " | " + mdCell(sh.prompt) +
+      " | " + statusLabel(sh.status) + " |");
+    elapsed += sh.duration;
+  });
+  lines.push("", "> 由 Story Board Planner（分镜规划器）导出，数据仅存本地。");
+  return lines.join("\n");
+}
+function safeFilename(name) {
+  return (name || "storyboard").replace(/[\\/:*?"<>|]/g, "_").slice(0, 60);
+}
+function exportJSON() {
+  var payload = {
+    app: "story-board-planner", version: 1,
+    exportedAt: new Date().toISOString(),
+    projects: state.projects, settings: state.settings
+  };
+  download("story-board-planner-" + new Date().toISOString().slice(0, 10) + ".json",
+    JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
+  toast("已导出 " + state.projects.length + " 个项目为 JSON");
+}
+function importJSON(file) {
+  var reader = new FileReader();
+  reader.onload = function () {
+    try {
+      var data = JSON.parse(String(reader.result));
+      var incoming = Array.isArray(data) ? data : data.projects;
+      if (!Array.isArray(incoming) || !incoming.length)
+        throw new Error("文件中没有 projects 数组");
+      pushUndo();
+      var added = incoming.filter(function (p) { return p && typeof p === "object"; })
+        .map(function (p) {
+          var proj = makeProject(String(p.name || "导入的项目"),
+            Array.isArray(p.shots) ? p.shots : []);
+          proj.shots.forEach(function (s) { s.id = uid(); });
+          return proj;
+        });
+      if (!added.length) throw new Error("没有可导入的项目");
+      state.projects = state.projects.concat(added);
+      state.activeProjectId = added[0].id;
+      selectedShotId = null;
+      save(); renderAll();
+      toast("已导入 " + added.length + " 个项目（追加，未覆盖现有项目）", undo);
+    } catch (e) {
+      toast("导入失败：" + e.message);
+    }
+  };
+  reader.readAsText(file);
+}
+function copyMarkdown() {
+  var md = buildMarkdown(activeProject());
+  function done() { toast("Markdown 分镜表已复制，可粘贴到飞书 / Notion / 文档"); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(md).then(done, function () { fallbackCopy(md); done(); });
+  } else { fallbackCopy(md); done(); }
+}
+function fallbackCopy(text) {
+  var ta = document.createElement("textarea");
+  ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); } catch (e) { /* 忽略，用户可改用下载 */ }
+  ta.remove();
+}
+
+/* ============ 事件绑定 ============ */
+function initFilters() {
+  var fs = document.getElementById("filterStatus");
+  STATUSES.forEach(function (s) {
+    var o = document.createElement("option");
+    o.value = s.key; o.textContent = s.label; fs.appendChild(o);
+  });
+  var fz = document.getElementById("filterSize");
+  SHOT_SIZES.forEach(function (v) {
+    var o = document.createElement("option");
+    o.value = v; o.textContent = v; fz.appendChild(o);
+  });
+}
+function bind() {
+  document.getElementById("btnNewProject").onclick = newProject;
+  document.getElementById("btnDupProject").onclick = duplicateProject;
+  document.getElementById("btnDelProject").onclick = deleteProject;
+  document.getElementById("btnAddShot").onclick = function () { addShot(selectedShotId); };
+  document.getElementById("btnAddShot2").onclick = function () { addShot(null); };
+  document.getElementById("btnExport").onclick = exportJSON;
+  document.getElementById("btnCopyMd").onclick = copyMarkdown;
+  document.getElementById("btnDlMd").onclick = function () {
+    var p = activeProject();
+    download(safeFilename(p.name) + "-分镜表.md", buildMarkdown(p), "text/markdown;charset=utf-8");
+    toast("已下载 Markdown 分镜表");
+  };
+  var fileInput = document.getElementById("fileInput");
+  document.getElementById("btnImport").onclick = function () { fileInput.click(); };
+  fileInput.onchange = function () {
+    if (fileInput.files && fileInput.files[0]) importJSON(fileInput.files[0]);
+    fileInput.value = "";
+  };
+  document.getElementById("btnStats").onclick = function () {
+    var panel = document.getElementById("statsPanel");
+    panel.classList.toggle("open");
+    if (panel.classList.contains("open")) renderStats();
+  };
+  var help = document.getElementById("helpDialog");
+  document.getElementById("btnHelp").onclick = function () { help.showModal(); };
+  document.getElementById("btnCloseHelp").onclick = function () { help.close(); };
+
+  document.getElementById("projectTitle").addEventListener("input", function (e) {
+    activeProject().name = e.target.value;
+    save(); renderProjects();
+  });
+  document.getElementById("search").addEventListener("input", renderShots);
+  document.getElementById("filterStatus").addEventListener("change", renderShots);
+  document.getElementById("filterSize").addEventListener("change", renderShots);
+  document.getElementById("promptLimit").addEventListener("change", function (e) {
+    state.settings.promptLimit = clampNum(e.target.value, 50, 100000, 2000);
+    e.target.value = state.settings.promptLimit;
+    save(); renderSummary(); renderShots();
+  });
+  document.getElementById("segmentSeconds").addEventListener("change", function (e) {
+    state.settings.segmentSeconds = clampNum(e.target.value, 1, 60, 10);
+    e.target.value = state.settings.segmentSeconds;
+    save(); renderSummary();
+  });
+
+  var list = document.getElementById("projectList");
+  list.addEventListener("click", function (e) {
+    var el = e.target.closest("[data-proj]");
+    if (!el) return;
+    state.activeProjectId = el.getAttribute("data-proj");
+    selectedShotId = null;
+    save(); renderAll();
+  });
+  list.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    var el = e.target.closest("[data-proj]");
+    if (el) el.click();
+  });
+
+  var shotList = document.getElementById("shotList");
+  shotList.addEventListener("click", function (e) {
+    var card = e.target.closest("[data-shot]");
+    if (!card) return;
+    var id = card.getAttribute("data-shot");
+    var btn = e.target.closest("[data-act]");
+    if (btn && !btn.disabled) {
+      var act = btn.getAttribute("data-act");
+      if (act === "up") moveShot(id, -1);
+      else if (act === "down") moveShot(id, 1);
+      else if (act === "dup") duplicateShot(id);
+      else if (act === "del") deleteShot(id);
+      return;
+    }
+    if (selectedShotId !== id) {
+      selectedShotId = id;
+      shotList.querySelectorAll(".shot").forEach(function (c) {
+        c.classList.toggle("selected", c.getAttribute("data-shot") === id);
+      });
+    }
+  });
+  /* 字段编辑：只更新数据与派生统计，不重渲染列表，避免输入丢焦点 */
+  shotList.addEventListener("input", function (e) {
+    var field = e.target.getAttribute && e.target.getAttribute("data-field");
+    if (!field) return;
+    var card = e.target.closest("[data-shot]");
+    var found = findShot(card.getAttribute("data-shot"));
+    if (!found) return;
+    var sh = found.shot;
+    if (field === "duration") {
+      sh.duration = clampNum(e.target.value, 0.5, 120, sh.duration);
+    } else {
+      sh[field] = e.target.value;
+    }
+    save(); refreshDerived();
+    if (field === "prompt" || field === "description") {
+      var limit = state.settings.promptLimit;
+      var countEl = card.querySelector('[data-count="' + field + '"]');
+      if (field === "prompt") {
+        var over = sh.prompt.length > limit;
+        e.target.classList.toggle("over", over);
+        if (countEl) {
+          countEl.className = "count" + (over ? " over" : "");
+          countEl.textContent = sh.prompt.length + " / " + limit + " 字" +
+            (over ? " · 超出 " + (sh.prompt.length - limit) + " 字 ⚠" : "");
+        }
+      } else if (countEl) {
+        countEl.textContent = sh.description.length + " 字";
+      }
+    }
+    if (field === "status") renderShots();
+  });
+  shotList.addEventListener("change", function (e) {
+    /* 时长失焦后规范化显示并刷新时间段 */
+    if (e.target.getAttribute && e.target.getAttribute("data-field") === "duration") renderShots();
+  });
+
+  /* 拖拽排序：按住 ⠿ 手柄才可拖，避免干扰输入框 */
+  var dragId = null;
+  shotList.addEventListener("mousedown", function (e) {
+    var handle = e.target.closest(".handle");
+    var card = e.target.closest("[data-shot]");
+    shotList.querySelectorAll(".shot").forEach(function (c) { c.draggable = false; });
+    if (handle && card) card.draggable = true;
+  });
+  shotList.addEventListener("dragstart", function (e) {
+    var card = e.target.closest("[data-shot]");
+    if (!card) return;
+    dragId = card.getAttribute("data-shot");
+    card.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    try { e.dataTransfer.setData("text/plain", dragId); } catch (err) { /* 旧浏览器 */ }
+  });
+  shotList.addEventListener("dragover", function (e) {
+    var card = e.target.closest("[data-shot]");
+    if (!card || !dragId) return;
+    e.preventDefault();
+    shotList.querySelectorAll(".shot").forEach(function (c) { c.classList.remove("dragover"); });
+    if (card.getAttribute("data-shot") !== dragId) card.classList.add("dragover");
+  });
+  shotList.addEventListener("drop", function (e) {
+    var card = e.target.closest("[data-shot]");
+    e.preventDefault();
+    if (!card || !dragId) return;
+    var targetId = card.getAttribute("data-shot");
+    if (targetId === dragId) return;
+    var p = activeProject();
+    var from = findShot(dragId), to = findShot(targetId);
+    if (!from || !to) return;
+    pushUndo();
+    p.shots.splice(from.index, 1);
+    var insertAt = p.shots.indexOf(to.shot);
+    p.shots.splice(insertAt, 0, from.shot);
+    selectedShotId = dragId;
+    save(); renderAll();
+    toast("已移动到镜 " + (insertAt + 1));
+  });
+  shotList.addEventListener("dragend", function () {
+    dragId = null;
+    shotList.querySelectorAll(".shot").forEach(function (c) {
+      c.classList.remove("dragging", "dragover"); c.draggable = false;
+    });
+  });
+
+  document.addEventListener("keydown", function (e) {
+    var tag = (document.activeElement || {}).tagName || "";
+    var typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+    var mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); exportJSON(); return; }
+    if (mod && e.shiftKey && e.key.toLowerCase() === "m") { e.preventDefault(); copyMarkdown(); return; }
+    if (mod && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); undo(); return; }
+    if (e.altKey && e.key.toLowerCase() === "n") { e.preventDefault(); addShot(selectedShotId); return; }
+    if (e.altKey && e.key.toLowerCase() === "p") { e.preventDefault(); newProject(); return; }
+    if (e.altKey && e.key === "ArrowUp" && selectedShotId) { e.preventDefault(); moveShot(selectedShotId, -1); return; }
+    if (e.altKey && e.key === "ArrowDown" && selectedShotId) { e.preventDefault(); moveShot(selectedShotId, 1); return; }
+    if (e.altKey && e.key.toLowerCase() === "d" && selectedShotId) { e.preventDefault(); duplicateShot(selectedShotId); return; }
+    if (e.altKey && e.key === "Delete" && selectedShotId) { e.preventDefault(); deleteShot(selectedShotId); return; }
+    if (typing) return;
+    if (e.key === "/") {
+      e.preventDefault();
+      document.getElementById("search").focus();
+    } else if (e.key === "?") {
+      var help = document.getElementById("helpDialog");
+      if (help.open) help.close(); else help.showModal();
+    } else if (e.key === "Escape") {
+      var search = document.getElementById("search");
+      if (search.value) { search.value = ""; renderShots(); }
+    }
+  });
+}
+
+initFilters();
+bind();
+renderAll();
+save();
+</script>
+</body>
+</html>
