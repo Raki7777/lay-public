@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Expiry Radar · 免费额度到期雷达</title>
+<style>body{font-family:system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;background:#0f1419;color:#e6edf3}input,button{padding:9px;border-radius:8px;border:1px solid #30363d;background:#161c24;color:#e6edf3}button{background:#1f6feb;border:0;cursor:pointer;color:#fff}.row{display:flex;gap:8px;flex-wrap:wrap}.item{background:#161c24;border:1px solid #30363d;border-radius:8px;padding:14px;margin:10px 0;display:flex;justify-content:space-between;gap:10px}.urgent{border-color:#f85149}.soon{border-color:#d29922}.muted{color:#8b949e}</style></head>
+<body><h1>📡 Expiry Radar · 免费额度到期雷达</h1>
+<p class="muted">痛点：各 AI 平台赠送积分/灵感值悄悄过期。录入额度与到期日，自动按「提前一天用、当天过期当天用」标红提醒。数据只存浏览器 localStorage，可导出 JSON 备份。</p>
+<div class="row"><input id="name" placeholder="平台/额度名 如 即梦赠送分"><input id="amount" placeholder="数量"><input id="date" type="date"><button onclick="add()">添加</button><button onclick="exp()">导出 JSON</button></div>
+<div id="list"></div>
+<script>
+let items=JSON.parse(localStorage.getItem('expiry-radar')||'[]');
+function save(){localStorage.setItem('expiry-radar',JSON.stringify(items));render()}
+function add(){let n=name.value.trim(),a=amount.value.trim(),d=date.value;if(!n||!d)return alert('填平台名和到期日');items.push({n,a,d});save()}
+function del(i){items.splice(i,1);save()}
+function exp(){let b=new Blob([JSON.stringify(items,null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='expiry-radar.json';a.click()}
+function render(){
+ const today=new Date();today.setHours(0,0,0,0);
+ list.innerHTML=items.slice().sort((x,y)=>x.d<y.d?-1:1).map((it)=>{
+  let days=Math.round((new Date(it.d)-today)/864e5);
+  let cls=days<=0?'urgent':days<=1?'soon':'';
+  let tip=days<0?`已过期 ${-days} 天`:days===0?'⚠️ 今天过期，今天必须用完':days===1?'🟡 明天过期，今天提前用':`还有 ${days} 天`;
+  let idx=items.indexOf(it);
+  return `<div class="item ${cls}"><div><b>${it.n}</b> ${it.a||''}<div class="muted">到期 ${it.d} · ${tip}</div></div><button onclick="del(${idx})">删除</button></div>`}).join('')||'<p class="muted">暂无记录</p>';
+}
+render();
+</script></body></html>
