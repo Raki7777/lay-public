@@ -1,0 +1,35 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Waterfall Runner · 悬瀑穿行</title>
+<style>body{font-family:system-ui,sans-serif;text-align:center;background:#07141a;color:#d7f0e8;margin:0;padding:16px}canvas{background:linear-gradient(#0b2e3a,#06202b);border-radius:12px;max-width:96vw;touch-action:none}button{background:#0e7c66;color:#fff;border:0;padding:10px 20px;border-radius:8px;cursor:pointer}</style></head>
+<body><h1>🌊 Waterfall Runner · 悬瀑穿行</h1>
+<p>驾驶小筏沿河冲向悬瀑：← → / A D 或触摸左右移动，躲开礁石，收集白鹭羽毛。速度越来越快，掉下瀑布前能跑多远？</p>
+<canvas id="c" width="720" height="450"></canvas><br><button onclick="start()">开始 / 重开</button>
+<p id="hud"></p>
+<script>
+const cv=document.getElementById('c'),x=cv.getContext('2d');
+let raft,rocks,feathers,speed,score,alive,keys={},raf;
+addEventListener('keydown',e=>keys[e.key]=1);addEventListener('keyup',e=>keys[e.key]=0);
+cv.addEventListener('touchmove',e=>{let r=cv.getBoundingClientRect();raft.x=(e.touches[0].clientX-r.left)/r.width*720-25;e.preventDefault()},{passive:false});
+function start(){raft={x:335,y:380,w:50,h:26};rocks=[];feathers=[];speed=3;score=0;alive=true;cancelAnimationFrame(raf);loop()}
+function spawn(){if(Math.random()<.035)rocks.push({x:Math.random()*680,y:-40,r:16+Math.random()*20});if(Math.random()<.02)feathers.push({x:Math.random()*700,y:-20})}
+function loop(){
+ if(!alive)return;
+ if(keys.ArrowLeft||keys.a)raft.x-=6; if(keys.ArrowRight||keys.d)raft.x+=6;
+ raft.x=Math.max(0,Math.min(670,raft.x)); speed+=.004; score+=speed/10; spawn();
+ x.clearRect(0,0,720,450);
+ // 河道与水纹
+ x.fillStyle='rgba(255,255,255,.08)';for(let i=0;i<8;i++)x.fillRect((i*97+score*7)%720,(i*61+score*13)%450,42,3);
+ x.fillStyle='#123f2e';x.fillRect(0,0,36,450);x.fillRect(684,0,36,450);
+ // 羽毛
+ feathers=feathers.filter(f=>{f.y+=speed;x.font='22px serif';x.fillText('🪶',f.x,f.y);
+   if(Math.abs(f.x-raft.x-20)<36&&Math.abs(f.y-raft.y)<30){score+=50;return false}return f.y<470});
+ // 礁石
+ rocks=rocks.filter(r=>{r.y+=speed;x.fillStyle='#5b6b72';x.beginPath();x.arc(r.x,r.y,r.r,0,7);x.fill();
+   if(Math.hypot(r.x-raft.x-25,r.y-raft.y-10)<r.r+18){alive=false}return r.y<500});
+ // 竹筏
+ x.font='38px serif';x.fillText('🛶',raft.x,raft.y+24);
+ document.getElementById('hud').textContent=alive?`距离 ${Math.floor(score)} 米 · 速度 ${speed.toFixed(1)}`:`💥 撞礁了！最终距离 ${Math.floor(score)} 米，点重开再来`;
+ if(alive)raf=requestAnimationFrame(loop);
+}
+start();
+</script></body></html>
